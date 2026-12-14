@@ -40,7 +40,8 @@ def _profile_extra() -> dict:
     extra: dict = {}
     for block in blocks:
         if isinstance(block, dict):
-            extra.update(PlatformConfig.from_dict(block).extra)
+            # A profile may omit home_channel.platform; this probe only needs credentials.
+            extra.update(PlatformConfig.from_dict({**block, "home_channel": None}).extra)
     return extra
 
 
@@ -52,7 +53,17 @@ def _check_feishu() -> bool:
 
     The registry caches the verdict per profile for its 30 s TTL, and the tool-list memo expires with
     it, so credentials added later count on the next session (in a running gateway, within 30 s)."""
-    return _lark_sdk_installed() and all(app_credentials(_profile_extra()))
+    if not _lark_sdk_installed():
+        return False
+    extra = _profile_extra()
+    accounts = extra.get("accounts")
+    if isinstance(accounts, dict):
+        return any(
+            isinstance(block, dict) and block.get("enabled", True)
+            and all(app_credentials({**block, "account_id": account}))
+            for account, block in accounts.items() if account
+        )
+    return all(app_credentials(extra))
 
 
 def build_request(method, uri, paths=None, queries=None, body=None):

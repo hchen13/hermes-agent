@@ -133,6 +133,19 @@ def test_home_channel_does_not_cross_account_boundary():
     assert config.get_home_channel(Platform.FEISHU, "work").chat_id == "oc_work"
 
 
+def test_tool_probe_handles_implicit_home_platform_and_scoped_credentials(monkeypatch):
+    from plugins.platforms.feishu import lark_client
+
+    block = {"home_channel": {"chat_id": "oc_chat"}, "accounts": _config().platforms[Platform.FEISHU].extra["accounts"]}
+    monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {"platforms": {"feishu": block}})
+    monkeypatch.setattr(lark_client, "_lark_sdk_installed", lambda: True)
+    monkeypatch.setenv("FEISHU_APP_SECRET", "unrelated")
+    assert lark_client._check_feishu()
+    block["accounts"]["personal"]["enabled"] = False
+    block["accounts"]["work"].pop("app_secret")
+    assert not lark_client._check_feishu()
+
+
 def test_plugin_rewire_visits_every_account_once():
     runner = _runner()
     personal, work = _bot("personal"), _bot("work")
