@@ -1,4 +1,4 @@
-import yaml
+from ruamel.yaml import YAML
 import pytest
 from unittest.mock import MagicMock
 
@@ -44,7 +44,7 @@ async def test_sethome_persists_feishu_platform_home_channel(monkeypatch, tmp_pa
 
     result = await runner._handle_set_home_command(event)
 
-    saved = yaml.safe_load((tmp_path / "config.yaml").read_text(encoding="utf-8"))
+    saved = YAML(typ="safe").load((tmp_path / "config.yaml").read_text(encoding="utf-8"))
     home = saved["platforms"]["feishu"]["home_channel"]
 
     assert home["account_id"] == "corp"

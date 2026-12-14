@@ -106,46 +106,26 @@ class TestOverflowFirstMessage:
         )
 
 
-class TestFeishuFallbackThreadRouting:
-    """Verify FeishuAdapter._send_raw_message routes to topic on fallback."""
+class TestFallbackResendThreading:
+    """#103068: a full fallback resend replaces the preview, so it must land in
+    the originating thread; tail continuations keep their unthreaded delivery."""
 
     @pytest.mark.asyncio
-    async def test_create_rejects_thread_id_receive_id(self):
-        """Feishu message.create does not support receive_id_type='thread_id'."""
-        from plugins.platforms.feishu.adapter import FeishuAdapter
+    async def test_full_fallback_resend_threads_first_chunk_only(self):
+        adapter = _make_adapter(max_length=700)
+        adapter.send.side_effect = [
+            SimpleNamespace(success=True, message_id=f"full_{i}") for i in range(10)
+        ]
+        consumer = GatewayStreamConsumer(adapter, "chat_123", initial_reply_to_id="om_user_1")
+        consumer._message_id = "om_preview"
+        consumer._last_sent_text = "truncated snapshot"
+        consumer._already_sent = True
+        consumer._fallback_final_send = True
 
-        # We test the _send_raw_message method directly by mocking the client
-        adapter = MagicMock(spec=FeishuAdapter)
+        final = " ".join(["word"] * 400)  # not prefixed by the snapshot -> full resend
+        await consumer._send_fallback_final(final)
 
-        # Set up the real _send_raw_message logic manually
-        mock_client = MagicMock()
-        mock_create_response = SimpleNamespace(
-            success=lambda: True,
-            data=SimpleNamespace(message_id="new_msg_1"),
-        )
-        mock_client.im.v1.message.create = MagicMock(return_value=mock_create_response)
-
-        # Use the real implementation path
-        adapter._client = mock_client
-        adapter._build_create_message_body = FeishuAdapter._build_create_message_body
-        adapter._build_create_message_request = FeishuAdapter._build_create_message_request
-        # _send_raw_message routes blocking SDK calls through _run_blocking
-        # (adapter-owned executor). On a MagicMock(spec=...) that method is
-        # auto-mocked and would swallow the real call, so wire a passthrough.
-        async def _run_blocking_passthrough(func, *args):
-            return func(*args)
-        adapter._run_blocking = _run_blocking_passthrough
-
-        import json
-        with pytest.raises(ValueError, match="receive_id_type=thread_id"):
-            await FeishuAdapter._send_raw_message(
-                adapter,
-                chat_id="oc_main_chat",
-                msg_type="text",
-                payload=json.dumps({"text": "hello"}),
-                reply_to=None,
-                metadata={"thread_id": "omt_topic_abc"},
-            )
-
-        mock_client.im.v1.message.create.assert_not_called()
-
+        calls = adapter.send.await_args_list
+        assert len(calls) > 1
+        assert calls[0].kwargs["reply_to"] == "om_user_1"
+        assert all("reply_to" not in c.kwargs for c in calls[1:])

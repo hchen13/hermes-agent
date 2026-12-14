@@ -62,7 +62,7 @@ class GatewayAccountBindingsMixin:
             legacy = self._profile_adapters.setdefault(profile, {})
             if not isinstance(legacy, AccountAdapterMap):
                 legacy = self._profile_adapters[profile] = AccountAdapterMap(legacy, bindings)
-            config = self._profile_configs[profile]
+            config = (getattr(self, "_profile_configs", None) or {}).get(profile, self.config)
         else:
             bindings, legacy, config = self._adapters_by_binding, self.adapters, self.config
         account_id = self._account_id_for_adapter(adapter)
@@ -98,7 +98,11 @@ class GatewayAccountBindingsMixin:
     def _iter_adapter_bindings(self, profile: Optional[str] = None):
         bindings = self._account_adapters_for_profile(profile)
         seen = set()
-        for key, adapter in list(bindings.items()) + list(self._adapters_for_profile(profile).items()):
+        # Lifecycle operations must not tear down a borrowed shared bot.
+        legacy = ((getattr(self, "_profile_adapters", None) or {}).get(profile, {})
+                  if profile and profile != "default" and profile != getattr(self, "_primary_profile_name", None)
+                  else self.adapters)
+        for key, adapter in list(bindings.items()) + list(legacy.items()):
             if id(adapter) not in seen:
                 seen.add(id(adapter))
                 yield self._normalize_binding_key(key)[0], adapter

@@ -15,9 +15,7 @@ from __future__ import annotations
 
 import json
 
-from tests.gateway._plugin_adapter_loader import load_plugin_adapter
-
-_adapter = load_plugin_adapter("feishu")
+from plugins.platforms.feishu import adapter as _adapter
 
 
 def _call_build_outbound_payload(content: str) -> tuple[str, str]:
@@ -80,4 +78,3 @@ def test_markdown_table_uses_post_not_text():
     assert "col A" in joined and "|" in joined, (
         "table text was lost or reformatted when switching from text to post"
     )
-

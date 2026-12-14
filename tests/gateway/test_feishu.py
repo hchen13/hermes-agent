@@ -483,6 +483,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from plugins.platforms.feishu.adapter import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
+        adapter._default_group_policy = "open"
         adapter._app_id = "cli_self_app"
         adapter._bot_open_id = "ou_self_bot"
         adapter._bot_user_id = "u_self_bot"
@@ -930,6 +931,8 @@ class TestAdapterBehavior(unittest.TestCase):
             ),
         )
 
+        from plugins.platforms.feishu.adapter import _load_lark_oapi
+        assert _load_lark_oapi()
         asyncio.run(adapter._hydrate_bot_identity())
 
         self.assertEqual(adapter._bot_open_id, "ou_bot")
@@ -965,6 +968,8 @@ class TestAdapterBehavior(unittest.TestCase):
             ),
         )
 
+        from plugins.platforms.feishu.adapter import _load_lark_oapi
+        assert _load_lark_oapi()
         asyncio.run(adapter._hydrate_bot_identity())
 
         self.assertEqual(adapter._bot_open_id, "ou_bot")
@@ -1001,6 +1006,8 @@ class TestAdapterBehavior(unittest.TestCase):
             ),
         )
 
+        from plugins.platforms.feishu.adapter import _load_lark_oapi
+        assert _load_lark_oapi()
         asyncio.run(adapter._hydrate_bot_identity())
 
         self.assertFalse(adapter._bot_open_id)
@@ -1522,10 +1529,15 @@ class TestAdapterBehavior(unittest.TestCase):
             def raise_for_status(self) -> None:
                 events.append("raise_for_status")
 
-            @property
-            def content(self) -> bytes:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                pass
+
+            async def aiter_bytes(self):
                 events.append("content_read")
-                return b"doc-bytes"
+                yield b"doc-bytes"
 
         class _FakeAsyncClient:
             def __init__(self, *_a: object, **_k: object) -> None:
@@ -1538,7 +1550,7 @@ class TestAdapterBehavior(unittest.TestCase):
             async def __aexit__(self, *exc: object) -> None:
                 events.append("client_exit")
 
-            async def get(self, *_a: object, **_k: object) -> _FakeResponse:
+            def stream(self, *_a: object, **_k: object) -> _FakeResponse:
                 events.append("get")
                 return _FakeResponse()
 
@@ -1547,9 +1559,9 @@ class TestAdapterBehavior(unittest.TestCase):
                 adapter = FeishuAdapter(PlatformConfig())
 
                 async def _run() -> tuple[str, str]:
-                    with patch("tools.url_safety.is_safe_url", return_value=True):
+                    with patch("utils.url_safety.is_safe_url", return_value=True):
                         with patch(
-                            "tools.url_safety.create_ssrf_safe_async_client",
+                            "utils.url_safety.create_ssrf_safe_async_client",
                             side_effect=lambda **_kwargs: _FakeAsyncClient(),
                         ):
                             with patch(
@@ -1576,7 +1588,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from httpcore._backends.auto import AutoBackend
         from gateway.config import PlatformConfig
         from plugins.platforms.feishu.adapter import FeishuAdapter
-        from tools.url_safety import SSRFConnectionBlocked
+        from utils.url_safety import SSRFConnectionBlocked
 
         adapter = FeishuAdapter(PlatformConfig())
         answers = iter(("93.184.216.34", "169.254.169.254"))
@@ -3074,6 +3086,8 @@ class TestHydrateBotIdentity(unittest.TestCase):
         response = SimpleNamespace(raw=SimpleNamespace(content=payload))
         adapter._client.request = Mock(return_value=response)
 
+        from plugins.platforms.feishu.adapter import _load_lark_oapi
+        assert _load_lark_oapi()
         asyncio.run(adapter._hydrate_bot_identity())
 
         self.assertEqual(adapter._bot_open_id, "ou_hermes_hydrated")
@@ -3101,6 +3115,8 @@ class TestHydrateBotIdentity(unittest.TestCase):
         ).encode("utf-8")
         adapter._client.request = Mock(return_value=SimpleNamespace(raw=SimpleNamespace(content=payload)))
 
+        from plugins.platforms.feishu.adapter import _load_lark_oapi
+        assert _load_lark_oapi()
         asyncio.run(adapter._hydrate_bot_identity())
 
         # PR #16993 semantics: /bot/v3/info probe runs unconditionally
@@ -3201,7 +3217,7 @@ class TestWebhookSecurity(unittest.TestCase):
         encrypt_key = "test_secret"
         adapter = self._make_adapter(encrypt_key)
         body = b'{"type":"event"}'
-        timestamp = "1700000000"
+        timestamp = str(int(__import__("time").time()))
         nonce = "abc123"
         content = f"{timestamp}{nonce}{encrypt_key}" + body.decode("utf-8")
         sig = hashlib.sha256(content.encode("utf-8")).hexdigest()

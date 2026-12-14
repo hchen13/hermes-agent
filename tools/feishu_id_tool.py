@@ -8,7 +8,7 @@ Primary resolution uses the official Feishu APIs for:
 
 When official API credentials are unavailable, or an authoritative lookup does
 not succeed, the tool falls back to Hermes' locally observed session metadata
-from ``~/.hermes/sessions/sessions.json``.
+from the profile routing store (legacy fallback: ``sessions/sessions.json``).
 """
 
 from __future__ import annotations
@@ -247,10 +247,14 @@ def _read_session_entries() -> List[Dict[str, Any]]:
     from gateway.session import SessionEntry
 
     path = _sessions_path()
-    if not path.exists():
-        return []
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = {}
+        if (get_hermes_home() / "state.db").is_file():
+            from persistence_assembly import open_persistence, profile_scope
+            with open_persistence(profile_scope()) as store:
+                raw = store.routing.load_routing_entries()
+        elif path.exists():
+            raw = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
         logger.warning("feishu_id: failed to read %s: %s", path, exc)
         return []
@@ -258,6 +262,8 @@ def _read_session_entries() -> List[Dict[str, Any]]:
     entries: List[Dict[str, Any]] = []
     for session_key, entry_data in raw.items():
         try:
+            if isinstance(entry_data, str):
+                entry_data = json.loads(entry_data)
             entry = SessionEntry.from_dict(entry_data)
         except Exception:
             logger.debug("feishu_id: failed to parse session entry %s", session_key, exc_info=True)

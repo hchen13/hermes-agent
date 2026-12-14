@@ -38,22 +38,25 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
 
-      - name: Set up Python 3.12
-        run: uv python install 3.12
+      - name: Set up Python 3.14
+        run: uv python install 3.14
 
       - name: Install dependencies
         run: |
-          uv sync --frozen --extra dev --extra messaging --extra feishu --python 3.12
+          uv sync --frozen --group dev --extra messaging --extra feishu --python 3.14
 
       - name: Run runtime-focused tests
         run: |
           scripts/run_tests.sh -j 4 \
             tests/gateway/test_platform_reconnect.py \
             tests/gateway/test_platform_reconnect_fd_leak.py \
-            tests/gateway/test_feishu_ws_multiplex_isolation.py \
             tests/gateway/test_fork_feishu_accounts.py \
             tests/gateway/test_fork_feishu_progress.py \
             tests/gateway/test_feishu.py \
+            tests/gateway/test_feishu_table_markdown.py \
+            tests/gateway/test_multiplex_adapter_registry.py \
+            tests/gateway/test_multiplex_unbuilt_secondary_recovery.py \
+            tests/gateway/test_late_plugin_rewire.py \
             tests/gateway/test_sethome_multi_account.py \
             tests/gateway/test_unauthorized_dm_behavior.py \
             tests/gateway/test_run_progress_topics.py \
@@ -67,7 +70,7 @@ jobs:
             tests/agent/test_run_agent_codex_responses.py \
             tests/agent/test_fork_verbosity.py \
             tests/tools/test_feishu_id_tool.py \
-            tests/tools/test_send_message_tool.py \
+            tests/gateway/outbound/test_send_message_tool.py \
             -q --tb=short
         env:
           # Ensure tests don't accidentally call real APIs.
