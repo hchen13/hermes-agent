@@ -1130,6 +1130,7 @@ class TestLoadGatewayConfig:
         config = load_gateway_config()
 
         assert Platform.FEISHU in config.get_connected_platforms()
+        assert config.platforms[Platform.FEISHU].enabled
         assert config.get_default_account_id(Platform.FEISHU) == "corp_a"
         assert config.get_home_channel(Platform.FEISHU).chat_id == "oc_alpha"
         assert config.get_home_channel(Platform.FEISHU).account_id == "corp_a"
@@ -1147,6 +1148,14 @@ class TestLoadGatewayConfig:
             (Platform.FEISHU, "corp_a"),
             (Platform.FEISHU, "corp_b"),
         ]
+
+    def test_disabled_feishu_parent_wins_over_accounts(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        (tmp_path / "config.yaml").write_text(
+            "platforms:\n  feishu:\n    enabled: false\n    accounts:\n      work:\n        app_id: cli_x\n")
+        config = load_gateway_config(strict=True)
+        assert Platform.FEISHU not in config.get_connected_platforms()
+        assert not any(p == Platform.FEISHU for p, _, _ in config.iter_enabled_platform_bindings())
 
     def test_feishu_legacy_account_home_channel_falls_back_when_platform_home_missing(self, tmp_path, monkeypatch):
         hermes_home = tmp_path / ".hermes"

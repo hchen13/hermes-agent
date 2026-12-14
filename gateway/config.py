@@ -789,7 +789,7 @@ class GatewayConfig:
         Platforms" prompt block is byte-stable (a reorder busts the prompt cache)."""
         connected = [
             p for p, c in self.platforms.items()
-            if (c.enabled or self.iter_platform_account_configs(p)) and self._is_platform_connected(p, c)
+            if c.enabled and self._is_platform_connected(p, c)
         ]
         return sorted(connected, key=lambda p: str(p.value))
 
@@ -836,6 +836,8 @@ class GatewayConfig:
     def iter_enabled_platform_bindings(self) -> List[tuple[Platform, Optional[str], PlatformConfig]]:
         bindings = []
         for platform, config in self.platforms.items():
+            if not config.enabled:
+                continue
             accounts = self.iter_platform_account_configs(platform)
             if accounts:
                 bindings.extend((platform, aid, cfg) for aid, cfg in accounts.items() if cfg.enabled)

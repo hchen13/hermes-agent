@@ -387,6 +387,11 @@ def _apply_env_overrides(config: GatewayConfig, *, only: Optional[Platform] = No
     _webhook(config)
     _msgraph_webhook(config)
     _enable_plugin_platforms_from_env(config, entries)
+    # The reconnect and hot-reload planner works at platform granularity.
+    # Account-only YAML has no parent credential to enable it in the env pass.
+    feishu = config.platforms.get(Platform.FEISHU)
+    if feishu and feishu.extra.get("accounts") and not feishu.extra.get("_enabled_explicit"):
+        feishu.enabled = any(c.enabled for c in config.iter_platform_account_configs(Platform.FEISHU).values())
     _relay(config)
     _scrub_explicit_markers(config)
 
