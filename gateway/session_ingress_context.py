@@ -134,7 +134,11 @@ def _binding(runner, source, profile):
     from gateway.config import Platform
     relay = source.delivered_via_upstream_relay is True
     platform = Platform.RELAY if relay else source.platform
-    candidates = [(owner, mapping.get(platform)) for owner, mapping in registries]
+    # The legacy platform map holds only the default bot. Admission and replay
+    # must resolve the receiving account in the transport profile, never a sibling.
+    from gateway.run_accounts import registered_adapter
+    account_id = source.account_id if platform == Platform.FEISHU else None
+    candidates = [(owner, registered_adapter(mapping, platform, account_id)) for owner, mapping in registries]
     adapter = next((adapter for owner, adapter in candidates if owner == profile), None)
     if adapter is None or sum(item is adapter for _, item in candidates) != 1:
         raise AuthorityRefusal('not_found')

@@ -1,5 +1,6 @@
 """Fork contract: a concrete Feishu account must never fall back to another bot."""
 
+import weakref
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -59,6 +60,42 @@ def test_secondary_profile_never_borrows_primary_account():
     assert runner._get_adapter(Platform.FEISHU, "work", "vera") is secondary
     assert runner._get_adapter(Platform.FEISHU, "personal", "vera") is None
     assert runner._profile_adapters["vera"].account_adapters[(Platform.FEISHU, "work")] is secondary
+
+
+@pytest.mark.parametrize("account", ["personal", "work"])
+def test_native_ingress_binds_the_receiving_account_through_restore(tmp_path, account):
+    from gateway.session_ingress_context import (
+        capture_provenance, native_callback, register_transport_home, restore_provenance,
+    )
+    from persistence.core.errors import AuthorityRefusal
+
+    runner = _runner()
+    runner.config.multiplex_profiles = False
+    runner.session_authorities = MagicMock()
+    register_transport_home(runner, None, tmp_path)
+    bots = {}
+    for name in ("personal", "work"):
+        bot = MagicMock(account_id=name, platform=Platform.FEISHU, _app_id=f"cli_{name}")
+        runner._register_adapter(Platform.FEISHU, bot)
+        bots[name] = bot
+    source = SessionSource(platform=Platform.FEISHU, chat_id="chat", account_id=account, chat_type="dm")
+    source._transport_adapter_ref = weakref.ref(bots[account])
+    event = SimpleNamespace(source=source)
+    with native_callback(runner, event, tmp_path):
+        provenance = capture_provenance(runner, event)
+    restored = SessionSource.from_dict(source.to_dict())
+    restore_provenance(runner, restored, provenance)
+    assert runner._adapter_for_source(restored) is bots[account]
+
+    # Neither a mismatched callback nor a restored route may borrow a sibling bot.
+    source.account_id = "work" if account == "personal" else "personal"
+    with native_callback(runner, event, tmp_path), pytest.raises(AuthorityRefusal):
+        capture_provenance(runner, event)
+    with pytest.raises(AuthorityRefusal):
+        restore_provenance(runner, SessionSource.from_dict(source.to_dict()), provenance)
+    runner._unregister_adapter(bots[account])
+    with pytest.raises(AuthorityRefusal):
+        restore_provenance(runner, restored, provenance)
 
 
 def test_unregister_and_stale_fatal_do_not_remove_sibling_or_replacement():

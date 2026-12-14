@@ -13,6 +13,13 @@ class AccountAdapterMap(dict):
         self.account_adapters = account_adapters
 
 
+def registered_adapter(mapping, platform, account_id=None):
+    """Look up the exact live transport, never the default for a missing account."""
+    if account_id:
+        return getattr(mapping, "account_adapters", {}).get((platform, account_id))
+    return mapping.get(platform)
+
+
 class GatewayAccountBindingsMixin:
     @staticmethod
     def _adapter_binding_key(platform: Platform, account_id: Optional[str] = None):

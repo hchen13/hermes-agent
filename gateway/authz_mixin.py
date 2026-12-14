@@ -494,15 +494,15 @@ class GatewayAuthorizationMixin:
 
     def _owning_profile(self, adapter, platform):
         """Return (registered, profile) for a live adapter: profile is None for primary."""
-        if adapter is self._primary_adapters().get(platform):
+        from gateway.run_accounts import registered_adapter
+
+        # Only consult concrete bindings on the live map. A replaced platform
+        # map may still have a stale entry in the previous binding cache.
+        account_id = self._account_id_for_adapter(adapter)
+        if adapter is registered_adapter(self._primary_adapters(), platform, account_id):
             return True, None
-        if adapter in self._account_adapters_for_profile().values():
-            return True, None
-        for profile, bindings in getattr(self, "_profile_account_adapters", {}).items():
-            if adapter in bindings.values():
-                return True, profile
         for profile, profile_adapters in self._profile_adapters_map().items():
-            if adapter is profile_adapters.get(platform):
+            if adapter is registered_adapter(profile_adapters, platform, account_id):
                 return True, profile
         return False, None
 
